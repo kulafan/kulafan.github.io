@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#222" media="(prefers-color-scheme: dark)"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/Kulafan_logo.jpg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/Kulafan_logo.jpg">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/Kulafan_logo.jpg">
+  <link rel="mask-icon" href="/images/Kulafan_logo.jpg" color="#222">
+  <meta name="baidu-site-verification" content="psJQdhD3vVjZzRsQ">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css" integrity="sha256-XOqroi11tY4EFQMR9ZYwZWKj5ZXiftSx36RRuC3anlA=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fancyapps/ui@5.0.31/dist/fancybox/fancybox.css" integrity="sha256-gkQVf8UKZgQ0HyuxL/VnacadJ+D2Kox2TCEBuNQg5+w=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.kulafan.com","root":"/","images":"/images","scheme":"Pisces","darkmode":true,"version":"8.20.0","exturl":true,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"copycode":{"enable":true,"style":"mac"},"fold":{"enable":false,"height":500},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":null,"storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":false,"async":false,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"trigger":"auto","top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js"></script>
+
+    <meta name="description" content="我的博客评论区一直跑在 Vercel 上的 Waline。前段时间收到 Vercel 的部署停用通知，接口直接返回 402 DEPLOYMENT_DISABLED，评论区等于废了。趁着周末把它整体挪到 Cloudflare Workers + D1（官方现在有一键部署模板），结果一路踩了三个坑：评论能导进去、但楼中楼全平了；导入报 500、数据却其实是新的；表情包变成了一串  代码。 这篇把定位过">
+<meta property="og:type" content="article">
+<meta property="og:title" content="把 Waline 从 Vercel 搬到 Cloudflare">
+<meta property="og:url" content="https://www.kulafan.com/816a508e/index.html">
+<meta property="og:site_name" content="Kulafan&#39;s Blog">
+<meta property="og:description" content="我的博客评论区一直跑在 Vercel 上的 Waline。前段时间收到 Vercel 的部署停用通知，接口直接返回 402 DEPLOYMENT_DISABLED，评论区等于废了。趁着周末把它整体挪到 Cloudflare Workers + D1（官方现在有一键部署模板），结果一路踩了三个坑：评论能导进去、但楼中楼全平了；导入报 500、数据却其实是新的；表情包变成了一串  代码。 这篇把定位过">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://www.kulafan.com/816a508e/img2026-12-23-001.png">
+<meta property="og:image" content="https://www.kulafan.com/816a508e/img2026-12-23-002.png">
+<meta property="og:image" content="https://www.kulafan.com/816a508e/url">
+<meta property="article:published_time" content="2026-12-23T00:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-26T07:59:51.173Z">
+<meta property="article:author" content="kulafan">
+<meta property="article:tag" content="折腾">
+<meta property="article:tag" content="waline">
+<meta property="article:tag" content="博客">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://www.kulafan.com/816a508e/img2026-12-23-001.png">
+
+
+<link rel="canonical" href="https://www.kulafan.com/816a508e/">
+
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.kulafan.com/816a508e/","path":"816a508e/","title":"把 Waline 从 Vercel 搬到 Cloudflare"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>把 Waline 从 Vercel 搬到 Cloudflare | Kulafan's Blog</title>
+  
+
+
+
+
+
+
+
+<link rel="dns-prefetch" href="waline.kulafan.com">
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="Kulafan's Blog" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">Kulafan's Blog</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">库拉饭博客</p>
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-tools"><a href="/tools/" rel="section"><i class="fa fa-toolbox fa-fw"></i>工具</a></li><li class="menu-item menu-item-links"><a href="/links/" rel="section"><i class="fa fa-link fa-fw"></i>友链</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup"><div class="search-header">
+  <span class="search-icon">
+    <i class="fa fa-search"></i>
+  </span>
+  <div class="search-input-container">
+    <input autocomplete="off" autocapitalize="off" maxlength="80"
+           placeholder="搜索..." spellcheck="false"
+           type="search" class="search-input">
+  </div>
+  <span class="popup-btn-close" role="button">
+    <i class="fa fa-times-circle"></i>
+  </span>
+</div>
+<div class="search-result-container no-result">
+  <div class="search-result-icon">
+    <i class="fa fa-spinner fa-pulse fa-5x"></i>
+  </div>
+</div>
+
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%BF%81%E7%A7%BB%E6%9C%AC%E8%BA%AB%EF%BC%9A%E6%AF%94%E6%83%B3%E8%B1%A1%E4%B8%AD%E9%A1%BA%E5%88%A9"><span class="nav-number">1.</span> <span class="nav-text">迁移本身：比想象中顺利</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9D%91%E4%B8%80%EF%BC%9A%E8%AF%84%E8%AE%BA%E9%83%BD%E5%9C%A8%EF%BC%8C%E4%BD%86%E6%A5%BC%E4%B8%AD%E6%A5%BC%E5%85%A8%E5%B9%B3%E4%BA%86"><span class="nav-number">2.</span> <span class="nav-text">坑一：评论都在，但楼中楼全平了</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%8E%B0%E8%B1%A1"><span class="nav-number">2.1.</span> <span class="nav-text">现象</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E5%AE%9A%E4%BD%8D"><span class="nav-number">2.2.</span> <span class="nav-text">定位</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%A0%B9%E5%9B%A0"><span class="nav-number">2.3.</span> <span class="nav-text">根因</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%A7%A3%E5%86%B3"><span class="nav-number">2.4.</span> <span class="nav-text">解决</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9D%91%E4%BA%8C%EF%BC%9A%E8%A1%A8%E6%83%85%E5%8C%85%E5%8F%98%E6%88%90%E4%BA%86%E4%B8%80%E4%B8%B2-%E4%BB%A3%E7%A0%81"><span class="nav-number">3.</span> <span class="nav-text">坑二：表情包变成了一串  代码</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E7%8E%B0%E8%B1%A1-1"><span class="nav-number">3.1.</span> <span class="nav-text">现象</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88-%E2%80%9C%E6%94%B9%E6%95%B0%E6%8D%AE%E2%80%9D-%E6%95%91%E4%B8%8D%E4%BA%86"><span class="nav-number">3.2.</span> <span class="nav-text">为什么 “改数据” 救不了</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%A0%B9%E5%9B%A0-1"><span class="nav-number">3.3.</span> <span class="nav-text">根因</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E8%A7%A3%E5%86%B3-1"><span class="nav-number">3.4.</span> <span class="nav-text">解决</span></a></li></ol></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="kulafan"
+      src="/images/Kulafan_logo.jpg">
+  <p class="site-author-name" itemprop="name">kulafan</p>
+  <div class="site-description" itemprop="description">一个喜欢折腾电子产品的影视工作者 分享生活 还有一些关于摄影 电影 数码的内容</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">81</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">12</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">32</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="/atom.xml" title="RSS → atom.xml" rel="noopener me"><i class="fa fa-rss fa-fw"></i>RSS</a>
+      </span>
+      <span class="links-of-author-item">
+        <span class="exturl" data-url="bWFpbHRvOmFAa3VsYWZhbi5jb20=" title="E-Mail → mailto:a@kulafan.com"><i class="fa fa-envelope fa-fw"></i>E-Mail</span>
+      </span>
+      <span class="links-of-author-item">
+        <span class="exturl" data-url="aHR0cHM6Ly93d3cudHJhdmVsbGluZ3MuY24vZ28uaHRtbA==" title="Travelling → https:&#x2F;&#x2F;www.travellings.cn&#x2F;go.html"><i class="fa fa-train-subway fa-fw"></i>Travelling</span>
+      </span>
+      <span class="links-of-author-item">
+        <span class="exturl" data-url="aHR0cHM6Ly93d3cuYm95b3VxdWFuLmNvbS9wbGFuZXQtc2h1dHRsZQ==" title="星球穿梭 → https:&#x2F;&#x2F;www.boyouquan.com&#x2F;planet-shuttle"><i class="fa fa-globe fa-fw"></i>星球穿梭</span>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.kulafan.com/816a508e/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/Kulafan_logo.jpg">
+      <meta itemprop="name" content="kulafan">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="Kulafan's Blog">
+      <meta itemprop="description" content="一个喜欢折腾电子产品的影视工作者 分享生活 还有一些关于摄影 电影 数码的内容">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="把 Waline 从 Vercel 搬到 Cloudflare | Kulafan's Blog">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          把 Waline 从 Vercel 搬到 Cloudflare
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-23 08:00:00" itemprop="dateCreated datePublished" datetime="2026-12-23T08:00:00+08:00">2026-12-23</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/BLOG/" itemprop="url" rel="index"><span itemprop="name">BLOG</span></a>
+        </span>
+    </span>
+
+  
+  
+  <span class="post-meta-item">
+    
+    <span class="post-meta-item-icon">
+      <i class="far fa-comment"></i>
+    </span>
+    <span class="post-meta-item-text">Waline：</span>
+  
+    <a title="waline" href="/816a508e/#waline" itemprop="discussionUrl">
+      <span class="post-comments-count waline-comment-count" data-path="/816a508e/" itemprop="commentCount"></span>
+    </a>
+  </span>
+  
+  
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p>我的博客评论区一直跑在 Vercel 上的 Waline。前段时间收到 Vercel 的部署停用通知，接口直接返回 402 DEPLOYMENT_DISABLED，评论区等于废了。趁着周末把它整体挪到 Cloudflare Workers + D1（官方现在有一键部署模板），结果一路踩了三个坑：<strong>评论能导进去、但楼中楼全平了</strong>；<strong>导入报 500、数据却其实是新的</strong>；<strong>表情包变成了一串 <img> 代码</strong>。</p>
+<p>这篇把定位过程和结论都记下来，尤其是第二个坑 —— 它的根因和表面现象几乎没有关系。</p>
+<h2 id="迁移本身：比想象中顺利"><a href="#迁移本身：比想象中顺利" class="headerlink" title="迁移本身：比想象中顺利"></a>迁移本身：比想象中顺利</h2><p>用的是官方文档里那个「Deploy to Cloudflare Workers」按钮（<span class="exturl" data-url="aHR0cHM6Ly93YWxpbmUuanMub3JnL3poLVRXL2d1aWRlL2RlcGxveS93b3JrZXIuaHRtbA==">waline.js.org 的 worker 部署页</span>）。它会自动在你的 GitHub 里建一个仓库、建 Worker、绑一个 D1 数据库，之后改代码就是改那个仓库，Cloudflare 自动构建部署。</p>
+<p>到这里一切正常。真正的麻烦从「把旧评论搬过来」开始。</p>
+<h2 id="坑一：评论都在，但楼中楼全平了"><a href="#坑一：评论都在，但楼中楼全平了" class="headerlink" title="坑一：评论都在，但楼中楼全平了"></a>坑一：评论都在，但楼中楼全平了</h2><img src="/816a508e/img2026-12-23-001.png" alt="img2026-12-23-001.png" style="width: 50%; height: auto; display: block; margin: 1rem auto;">
+
+<h3 id="现象"><a href="#现象" class="headerlink" title="现象"></a>现象</h3><p>从后台导入备份，进度条走完，评论条数是对的，但<strong>所有回复都变成了顶层评论</strong>—— 原来是「A 评论 → 我回复 A」的缩进关系，现在全平铺成一条条并列的。</p>
+<h3 id="定位"><a href="#定位" class="headerlink" title="定位"></a>定位</h3><p>Waline 的评论表 wl_Comment 里有两个关键字段：pid（父评论）和 rid（所属的根评论）。前台是按 rid 归组渲染楼层的，rid IS NULL 就是顶层。</p>
+<p>连上 D1 一查，332 条评论的 pid &#x2F; rid <strong>全是 null</strong>。所以不是 “层级算错了”，是 “关系根本没写进去”。</p>
+<h3 id="根因"><a href="#根因" class="headerlink" title="根因"></a>根因</h3><p>后台的导入是<strong>两阶段</strong>的：</p>
+<ol>
+<li>先 DELETE db?table&#x3D;Comment 清空，然后逐条 POST 新评论 —— 但 POST 的 body 里<strong>显式剥掉了</strong> pid &#x2F; rid &#x2F; user_id，因为新库的自增 id 和旧库不一样，旧关系没法直接用；</li>
+<li>全部写完后，拿 “旧 objectId → 新 id” 的映射，再回填一次关系。<br>而我的第一次导入，卡在 333&#x2F;342 报 500 Internal Server Error，<strong>第二阶段从来没执行</strong>。所以数据进去了、关系全空。</li>
+</ol>
+<p>那 500 是哪来的？看日志才明白：旧备份里那些游客账号带着 LeanCloud 时代的遗留字段（v、os 之类），而 D1 的 wl_Users 表没有这些列，add() 又不做字段白名单，于是 SQLite 直接抛 no such column: v。</p>
+<h3 id="解决"><a href="#解决" class="headerlink" title="解决"></a>解决</h3><p>思路不是 “改代码”, 而是<strong>把备份净化成目标 schema 认识的样子</strong>：</p>
+<ul>
+<li>Users 只保留管理员账号，按 wl_Users 的列白名单裁字段，去掉 9 个空壳游客；</li>
+<li>3 条指向已废弃游客的 user_id 直接移除；</li>
+<li>tables 只写 Comment 和 Users，别把 LeanCloud 时代的其他表塞进来；</li>
+<li>Comment 保留 objectId &#x2F; pid &#x2F; rid，因为 D1 里这三列都是 TEXT，objectId 就是 String(id)，映射能对上。<br>332 条评论，顶层 181、回复 151，和旧站的分布完全一致。</li>
+</ul>
+<h2 id="坑二：表情包变成了一串-代码"><a href="#坑二：表情包变成了一串-代码" class="headerlink" title="坑二：表情包变成了一串  代码"></a>坑二：表情包变成了一串 <img> 代码</h2><h3 id="现象-1"><a href="#现象-1" class="headerlink" title="现象"></a>现象</h3><img src="/816a508e/img2026-12-23-002.png" alt="img2026-12-23-002.png" style="width: 50%; height: auto; display: block; margin: 1rem auto;">
+
+<p>评论区正文里，本该是表情的地方，显示成一大串：</p>
+<p>注意引号变成了弯引号 “ ”，URL 还变成了蓝色链接。而且<strong>我自己新发的带表情的评论也一样</strong>，说明不是历史数据的问题。</p>
+<h3 id="为什么-“改数据”-救不了"><a href="#为什么-“改数据”-救不了" class="headerlink" title="为什么 “改数据” 救不了"></a>为什么 “改数据” 救不了</h3><p>我第一反应是把库里那些 <img> 标签改写成 Markdown 图片语法 <img src="/816a508e/url">，再补几行 CSS 把尺寸压回 1.5em。本地验证过：45 条评论里的 48 处表情，改完都能显示。</p>
+<p>但这条路被我自己否了，原因有两个：</p>
+<ol>
+<li>这样出来的图是普通 <img>，吃不到 waline.css 里 .wl-emoji { height: 1.5em; } 的行内样式，和别处部署的观感不一致；</li>
+<li>更要命的是 ——<strong>新评论依然会坏</strong>。翻客户端源码发现，Waline 客户端（v1 &#x2F;v2 &#x2F;v3 全一样）在<strong>提交评论这一刻</strong>就把 :weibo_xxx: 短码 “烤” 成了 &lt;img class&#x3D;”wl-emoji” …&gt; 再发给服务端。也就是说库里存的永远是 HTML 标签，任何数据层改写都只能修历史、修不了将来。</li>
+</ol>
+<h3 id="根因-1"><a href="#根因-1" class="headerlink" title="根因"></a>根因</h3><p>服务端渲染用的是 markdown-it，参数长这样：</p>
+<figure class="highlight plaintext"><figcaption><span>text</span></figcaption><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">new MarkdownIt(&#123;</span><br><span class="line">  breaks: true,</span><br><span class="line">  linkify: true,</span><br><span class="line">  typographer: true,</span><br><span class="line">  ...options,</span><br><span class="line">  html: false, // ← 注意位置</span><br><span class="line">&#125;);</span><br></pre></td></tr></table></figure>
+
+<p>html: false 意味着所有 HTML 都被转义成 &lt;img&gt;；typographer: true 顺手把直引号换成弯引号；linkify 再把 URL 变成链接。三步之后原始标记已经不可逆了。</p>
+<p>而且 html: false 写在 …options <strong>之后</strong>，所以你就算在环境变量里塞 MARKDOWN_CONFIG: {“html”:true} 也没用 —— 它会被覆盖回去。</p>
+<p>有意思的是，对比一下 Node 端的实现（packages&#x2F;server&#x2F;src&#x2F;service&#x2F;markdown&#x2F;index.js）：</p>
+<figure class="highlight plaintext"><figcaption><span>text</span></figcaption><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">// should always enable html option due to parsed emoji</span><br><span class="line">html: true,</span><br></pre></td></tr></table></figure>
+
+<p>Node 端是<strong>故意</strong>打开 HTML 的，注释写得很清楚 “因为要渲染表情”，然后拿 DOMPurify 统一净化。也就是说：Worker 端少了这一步，是个实现不一致的 bug，不是设计如此。</p>
+<h3 id="解决-1"><a href="#解决-1" class="headerlink" title="解决"></a>解决</h3><p>我让豆包给我写了一个文件，命名为waline-emoji-patch.mjs</p>
+<figure class="highlight javascript"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#!/usr/bin/env node</span></span><br><span class="line"><span class="comment">/**</span></span><br><span class="line"><span class="comment"> * waline-emoji-patch.mjs</span></span><br><span class="line"><span class="comment"> * ----------------------------------------------------------------------------</span></span><br><span class="line"><span class="comment"> * 背景：Waline 客户端（v1/v2/v3 都一样）在「提交评论」这一步就把 `:weibo_xxx:`</span></span><br><span class="line"><span class="comment"> * 短码烤成了 `&lt;img class=&quot;wl-emoji&quot; src alt&gt;` 字符串存进数据库。</span></span><br><span class="line"><span class="comment"> * 服务端 <span class="doctag">@waline</span>/worker 用 markdown-it 渲染评论时是 html:false + typographer:true，</span></span><br><span class="line"><span class="comment"> * 于是这段 HTML 被转义成 `&amp;lt;img ...&amp;gt;`、引号被换成弯引号、URL 被 linkify 加粗链接，</span></span><br><span class="line"><span class="comment"> * 前台看到的就是一整串 `&lt;img class=&quot;wl-emoji&quot; …&gt;` 纯文本。</span></span><br><span class="line"><span class="comment"> *</span></span><br><span class="line"><span class="comment"> * 本脚本在 npm install / deploy 时给 <span class="doctag">@waline</span>/worker 的 dist 打一个小补丁：</span></span><br><span class="line"><span class="comment"> * 在 createMarkdownService 的 markdown-it 实例上追加两条规则</span></span><br><span class="line"><span class="comment"> *   1) inline 规则 wl_emoji_img   —— 把源文本里的 `&lt;img class=&quot;wl-emoji&quot; ...&gt;` 输出为真 HTML</span></span><br><span class="line"><span class="comment"> *   2) core 规则  wl_emoji_short  —— 把遗留的 `:weibo_xxx:` 短码先规范成上面那种 img 标签</span></span><br><span class="line"><span class="comment"> * 这样前台渲染出来的是 &lt;img class=&quot;wl-emoji&quot;&gt;，命中 waline.css 的 1.5em 行内样式，</span></span><br><span class="line"><span class="comment"> * 与官方评论区表现一致；`&lt;script&gt;`、`onerror=` 等其它 HTML 仍然被转义（html:false 不变）。</span></span><br><span class="line"><span class="comment"> *</span></span><br><span class="line"><span class="comment"> * 幂等：重复执行只会提示 already patched。</span></span><br><span class="line"><span class="comment"> * 兼容：锚点缺失（<span class="doctag">@waline</span>/worker 升级改了 dist 写法）时直接报错退出，避免静默失效。</span></span><br><span class="line"><span class="comment"> */</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">import</span> fs <span class="keyword">from</span> <span class="string">&#x27;node:fs&#x27;</span>;</span><br><span class="line"><span class="keyword">import</span> path <span class="keyword">from</span> <span class="string">&#x27;node:path&#x27;</span>;</span><br><span class="line"><span class="keyword">import</span> &#123; spawnSync &#125; <span class="keyword">from</span> <span class="string">&#x27;node:child_process&#x27;</span>;</span><br><span class="line"><span class="keyword">import</span> &#123; createRequire &#125; <span class="keyword">from</span> <span class="string">&#x27;node:module&#x27;</span>;</span><br><span class="line"><span class="keyword">import</span> &#123; fileURLToPath &#125; <span class="keyword">from</span> <span class="string">&#x27;node:url&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> <span class="variable constant_">MARKER</span> = <span class="string">&#x27;wl-emoji-patch start&#x27;</span>;</span><br><span class="line"><span class="keyword">const</span> <span class="variable constant_">ANCHOR</span> = <span class="string">&#x27;\tparser.use(spoiler);&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> <span class="variable constant_">INJECT</span> = <span class="title class_">String</span>.<span class="property">raw</span><span class="string">`<span class="subst">$&#123;ANCHOR&#125;</span></span></span><br><span class="line"><span class="string">	/* <span class="subst">$&#123;MARKER&#125;</span> —— 让 Waline 自带表情包（&lt;img class=&quot;wl-emoji&quot;&gt;）原生渲染，勿手改 */</span></span><br><span class="line"><span class="string">	const wlEmojiPack = &#123;</span></span><br><span class="line"><span class="string">		prefix: &quot;//unpkg.com/@waline/emojis@1.1.0/weibo/&quot;,</span></span><br><span class="line"><span class="string">		name: (value) =&gt; /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/i.test(value)</span></span><br><span class="line"><span class="string">	&#125;;</span></span><br><span class="line"><span class="string">	const wlEmojiTag = (src, alt) =&gt;</span></span><br><span class="line"><span class="string">		&#x27;&lt;img class=&quot;wl-emoji&quot; src=&quot;&#x27; + src + &#x27;&quot; alt=&quot;&#x27; + alt + &#x27;&quot; /&gt;&#x27;;</span></span><br><span class="line"><span class="string">	parser.inline.ruler.before(&quot;linkify&quot;, &quot;wl_emoji_img&quot;, (state, silent) =&gt; &#123;</span></span><br><span class="line"><span class="string">		const src = state.src;</span></span><br><span class="line"><span class="string">		const pos = state.pos;</span></span><br><span class="line"><span class="string">		if (src.charCodeAt(pos) !== 60) return false;</span></span><br><span class="line"><span class="string">		const head = src.slice(pos, pos + 5).toLowerCase();</span></span><br><span class="line"><span class="string">		if (head !== &quot;&lt;img &quot; &amp;&amp; head.slice(0, 4) !== &quot;&lt;img&quot;) return false;</span></span><br><span class="line"><span class="string">		const end = src.indexOf(&quot;&gt;&quot;, pos);</span></span><br><span class="line"><span class="string">		if (end === -1 || end - pos &gt; 800) return false;</span></span><br><span class="line"><span class="string">		const tag = src.slice(pos, end + 1);</span></span><br><span class="line"><span class="string">		if (/\n/.test(tag)) return false;</span></span><br><span class="line"><span class="string">		if (!/class\s*=\s*[&quot;&#x27;]?[^&quot;&#x27;&gt;]*\bwl-emoji\b/i.test(tag)) return false;</span></span><br><span class="line"><span class="string">		const srcMatch = /\bsrc\s*=\s*[&quot;&#x27;]([^&quot;&#x27;]+)[&quot;&#x27;]/i.exec(tag);</span></span><br><span class="line"><span class="string">		if (!srcMatch) return false;</span></span><br><span class="line"><span class="string">		const emojiSrc = srcMatch[1];</span></span><br><span class="line"><span class="string">		if (!/^(?:https?:)?\/\/[^\s&quot;&#x27;&lt;&gt;]+\.(?:png|gif|jpe?g|webp|svg)(?:\?[^\s&quot;&#x27;&lt;&gt;]*)?$/i.test(emojiSrc)) return false;</span></span><br><span class="line"><span class="string">		const altMatch = /\balt\s*=\s*[&quot;&#x27;]([^&quot;&#x27;]*)[&quot;&#x27;]/i.exec(tag);</span></span><br><span class="line"><span class="string">		const emojiAlt = altMatch ? altMatch[1] : &quot;&quot;;</span></span><br><span class="line"><span class="string">		if (!silent) &#123;</span></span><br><span class="line"><span class="string">			const token = state.push(&quot;html_inline&quot;, &quot;&quot;, 0);</span></span><br><span class="line"><span class="string">			token.content = wlEmojiTag(emojiSrc, emojiAlt);</span></span><br><span class="line"><span class="string">			token.markup = &quot;wl-emoji&quot;;</span></span><br><span class="line"><span class="string">		&#125;</span></span><br><span class="line"><span class="string">		state.pos = end + 1;</span></span><br><span class="line"><span class="string">		return true;</span></span><br><span class="line"><span class="string">	&#125;);</span></span><br><span class="line"><span class="string">	parser.core.ruler.before(&quot;inline&quot;, &quot;wl_emoji_short&quot;, (state) =&gt; &#123;</span></span><br><span class="line"><span class="string">		const pattern = /:weibo_([a-z0-9_]+):/gi;</span></span><br><span class="line"><span class="string">		for (const token of state.tokens) &#123;</span></span><br><span class="line"><span class="string">			if (token.type !== &quot;inline&quot; || typeof token.content !== &quot;string&quot;) continue;</span></span><br><span class="line"><span class="string">			if (token.content.indexOf(&quot;:weibo_&quot;) === -1) continue;</span></span><br><span class="line"><span class="string">			token.content = token.content.replace(pattern, (raw, name) =&gt; &#123;</span></span><br><span class="line"><span class="string">				if (!wlEmojiPack.name(name)) return raw;</span></span><br><span class="line"><span class="string">				return wlEmojiTag(wlEmojiPack.prefix + &quot;weibo_&quot; + name + &quot;.png&quot;, &quot;weibo_&quot; + name);</span></span><br><span class="line"><span class="string">			&#125;);</span></span><br><span class="line"><span class="string">		&#125;</span></span><br><span class="line"><span class="string">	&#125;);</span></span><br><span class="line"><span class="string">	/* wl-emoji-patch end */`</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">function</span> <span class="title function_">fail</span>(<span class="params">message</span>) &#123;</span><br><span class="line">	<span class="variable language_">console</span>.<span class="title function_">error</span>(<span class="string">&#x27;[waline-emoji-patch] 失败：&#x27;</span> + message);</span><br><span class="line">	process.<span class="title function_">exit</span>(<span class="number">1</span>);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">function</span> <span class="title function_">resolveDist</span>(<span class="params"></span>) &#123;</span><br><span class="line">	<span class="keyword">const</span> candidates = [];</span><br><span class="line">	<span class="keyword">const</span> <span class="built_in">require</span> = <span class="title function_">createRequire</span>(path.<span class="title function_">join</span>(process.<span class="title function_">cwd</span>(), <span class="string">&#x27;package.json&#x27;</span>));</span><br><span class="line">	<span class="keyword">try</span> &#123;</span><br><span class="line">		candidates.<span class="title function_">push</span>(<span class="built_in">require</span>.<span class="title function_">resolve</span>(<span class="string">&#x27;@waline/worker/dist/index.js&#x27;</span>));</span><br><span class="line">	&#125; <span class="keyword">catch</span> &#123;</span><br><span class="line">		<span class="comment">/* ignore */</span></span><br><span class="line">	&#125;</span><br><span class="line">	<span class="keyword">try</span> &#123;</span><br><span class="line">		<span class="keyword">const</span> here = path.<span class="title function_">dirname</span>(<span class="title function_">fileURLToPath</span>(<span class="keyword">import</span>.<span class="property">meta</span>.<span class="property">url</span>));</span><br><span class="line">		<span class="keyword">const</span> requireHere = <span class="title function_">createRequire</span>(path.<span class="title function_">join</span>(here, <span class="string">&#x27;package.json&#x27;</span>));</span><br><span class="line">		candidates.<span class="title function_">push</span>(requireHere.<span class="title function_">resolve</span>(<span class="string">&#x27;@waline/worker/dist/index.js&#x27;</span>));</span><br><span class="line">	&#125; <span class="keyword">catch</span> &#123;</span><br><span class="line">		<span class="comment">/* ignore */</span></span><br><span class="line">	&#125;</span><br><span class="line">	candidates.<span class="title function_">push</span>(</span><br><span class="line">		path.<span class="title function_">join</span>(process.<span class="title function_">cwd</span>(), <span class="string">&#x27;node_modules/@waline/worker/dist/index.js&#x27;</span>),</span><br><span class="line">		path.<span class="title function_">join</span>(process.<span class="title function_">cwd</span>(), <span class="string">&#x27;node_modules/@waline/worker/dist/index.mjs&#x27;</span>)</span><br><span class="line">	);</span><br><span class="line">	<span class="keyword">const</span> found = candidates.<span class="title function_">find</span>(<span class="function">(<span class="params">item</span>) =&gt;</span> item &amp;&amp; fs.<span class="title function_">existsSync</span>(item));</span><br><span class="line">	<span class="keyword">if</span> (!found) &#123;</span><br><span class="line">		<span class="title function_">fail</span>(<span class="string">&#x27;找不到 @waline/worker/dist/index.js，请确认已在仓库根目录执行 npm install&#x27;</span>);</span><br><span class="line">	&#125;</span><br><span class="line">	<span class="keyword">return</span> found;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">function</span> <span class="title function_">checkSyntax</span>(<span class="params">target, source</span>) &#123;</span><br><span class="line">	<span class="keyword">const</span> tmp = path.<span class="title function_">join</span>(path.<span class="title function_">dirname</span>(target), <span class="string">`.wl-emoji-syntax-check-<span class="subst">$&#123;process.pid&#125;</span>.mjs`</span>);</span><br><span class="line">	fs.<span class="title function_">writeFileSync</span>(tmp, source);</span><br><span class="line">	<span class="keyword">const</span> result = <span class="title function_">spawnSync</span>(process.<span class="property">execPath</span>, [<span class="string">&#x27;--check&#x27;</span>, tmp], &#123; <span class="attr">encoding</span>: <span class="string">&#x27;utf8&#x27;</span> &#125;);</span><br><span class="line">	fs.<span class="title function_">rmSync</span>(tmp, &#123; <span class="attr">force</span>: <span class="literal">true</span> &#125;);</span><br><span class="line">	<span class="keyword">if</span> (result.<span class="property">status</span> !== <span class="number">0</span>) &#123;</span><br><span class="line">		<span class="title function_">fail</span>(<span class="string">&#x27;补丁后的语法检查未通过：\n&#x27;</span> + (result.<span class="property">stderr</span> || result.<span class="property">stdout</span> || <span class="string">&#x27;&#x27;</span>));</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> distPath = <span class="title function_">resolveDist</span>();</span><br><span class="line"><span class="keyword">const</span> original = fs.<span class="title function_">readFileSync</span>(distPath, <span class="string">&#x27;utf8&#x27;</span>);</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> versionMatch = <span class="regexp">/&quot;version&quot;\s*:\s*&quot;([^&quot;]+)&quot;/</span>.<span class="title function_">exec</span>(</span><br><span class="line">	fs.<span class="title function_">readFileSync</span>(path.<span class="title function_">join</span>(path.<span class="title function_">dirname</span>(distPath), <span class="string">&#x27;..&#x27;</span>, <span class="string">&#x27;package.json&#x27;</span>), <span class="string">&#x27;utf8&#x27;</span>)</span><br><span class="line">);</span><br><span class="line"><span class="keyword">const</span> version = versionMatch ? versionMatch[<span class="number">1</span>] : <span class="string">&#x27;unknown&#x27;</span>;</span><br><span class="line"></span><br><span class="line"><span class="keyword">if</span> (original.<span class="title function_">includes</span>(<span class="variable constant_">MARKER</span>)) &#123;</span><br><span class="line">	<span class="variable language_">console</span>.<span class="title function_">log</span>(<span class="string">`[waline-emoji-patch] @waline/worker@<span class="subst">$&#123;version&#125;</span> 已打过补丁，跳过。`</span>);</span><br><span class="line">	process.<span class="title function_">exit</span>(<span class="number">0</span>);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> hits = original.<span class="title function_">split</span>(<span class="variable constant_">ANCHOR</span>).<span class="property">length</span> - <span class="number">1</span>;</span><br><span class="line"><span class="keyword">if</span> (hits !== <span class="number">1</span>) &#123;</span><br><span class="line">	<span class="title function_">fail</span>(</span><br><span class="line">		<span class="string">`锚点 &quot;<span class="subst">$&#123;ANCHOR.trim()&#125;</span>&quot; 在 dist/index.js 中出现 <span class="subst">$&#123;hits&#125;</span> 次（期望 1 次）。`</span> +</span><br><span class="line">			<span class="string">`@waline/worker@<span class="subst">$&#123;version&#125;</span> 的内部实现可能已变化，请把本文件与 dist 内容一起反馈后再更新补丁。`</span></span><br><span class="line">	);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="keyword">const</span> patched = original.<span class="title function_">replace</span>(<span class="variable constant_">ANCHOR</span>, <span class="variable constant_">INJECT</span>);</span><br><span class="line"><span class="title function_">checkSyntax</span>(distPath, patched);</span><br><span class="line">fs.<span class="title function_">writeFileSync</span>(distPath, patched);</span><br><span class="line"></span><br><span class="line"><span class="variable language_">console</span>.<span class="title function_">log</span>(</span><br><span class="line">	<span class="string">`[waline-emoji-patch] 已给 @waline/worker@<span class="subst">$&#123;version&#125;</span> 注入 wl-emoji 渲染规则：<span class="subst">$&#123;path.relative(</span></span></span><br><span class="line"><span class="subst"><span class="string">		process.cwd(),</span></span></span><br><span class="line"><span class="subst"><span class="string">		distPath</span></span></span><br><span class="line"><span class="subst"><span class="string">	)&#125;</span>`</span></span><br><span class="line">);</span><br><span class="line"></span><br></pre></td></tr></table></figure>
+
+<p>然后修改仓库里的</p>
+<p>1.把 <code>waline-emoji-patch.mjs</code> 放到仓库<strong>根目录</strong>，和 <code>index.js</code> 同级。</p>
+<p>2.打开 <code>package.json</code>，向 <code>scripts</code> 里增加前面两行，其余原有内容不动：</p>
+<figure class="highlight plaintext"><figcaption><span>text</span></figcaption><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">&quot;scripts&quot;: &#123;</span><br><span class="line">  &quot;postinstall&quot;: &quot;node waline-emoji-patch.mjs&quot;,</span><br><span class="line">  &quot;predeploy&quot;: &quot;node waline-emoji-patch.mjs&quot;,</span><br><span class="line">  &quot;dev&quot;: &quot;wrangler dev&quot;,</span><br><span class="line">  &quot;db:migrate:local&quot;: &quot;wrangler d1 migrations apply DB --local&quot;,</span><br><span class="line">  &quot;db:migrate:remote&quot;: &quot;wrangler d1 migrations apply DB --remote&quot;,</span><br><span class="line">  &quot;deploy&quot;: &quot;npm run db:migrate:remote &amp;&amp; wrangler deploy&quot;,</span><br><span class="line">  &quot;test&quot;: &quot;node --test&quot;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>3.提交并推送后，Cloudflare 会自动构建并部署；也可以在 Workers 的 Deployments 页面手动 Retry deployment。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="post-tags">
+              <a href="/tags/%E6%8A%98%E8%85%BE/" rel="tag"># 折腾</a>
+              <a href="/tags/waline/" rel="tag"># waline</a>
+              <a href="/tags/%E5%8D%9A%E5%AE%A2/" rel="tag"># 博客</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/18a05b61/" rel="prev" title="15款macbook通过oclp强行安装新版macos系统">
+                  <i class="fa fa-angle-left"></i> 15款macbook通过oclp强行安装新版macos系统
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    <div class="comments" id="waline"></div>
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa-brands fa-steam-symbol"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">kulafan</span>
+  </div>
+    <div style="text-align:center; font-size: 14px;">
+
+<!-- 
+      <div style="margin-top: 10px;">
+        <span id="timeDate">载入天数...</span>
+        <span id="times">载入时分秒...</span>
+      </div>
+      
+      <span>
+        <a href="https://finicounter.eu.org/" target="_blank">Total Pageview:</a>
+        <span id="finicount_views" style="display:inline;padding-left:5px;"></span>
+      </span>
+      
+      <span style="margin-left: 20px;">
+        <a href="https://icp.gov.moe/?keyword=20251199" target="_blank">萌ICP备20251199号</a>
+      </span>
+
+-->
+
+<!-- 页脚统计信息容器 -->
+<div class="footer-stats">
+  <!-- 访问量统计 -->
+  <div class="stats-item">
+  <i class="fa-solid fa-chart-simple"></i>
+    <a href="https://finicounter.eu.org/" target="_blank" >
+      <span class="stats-text">Total Pageview: </span>
+    </a>
+    <span id="finicount_views" ></span>
+  </div>
+
+  <!-- 运行时间统计 -->
+  <div class="stats-item">
+  <i class="fa-duotone fa-solid fa-earth-americas"></i>
+    <span id="timeDate" class="stats-text">载入天数...</span>
+  </div>
+
+  <!-- ICP备案信息 -->
+  <div class="stats-item">
+  <i class="fa-notdog fa-solid fa-shield"></i>
+    <a href="https://icp.gov.moe/?keyword=20251199" target="_blank" >
+      <span class="stats-text">萌ICP备20251199号</span>
+    </a>
+  </div>
+
+    <div class="stats-item">
+  <img src="https://icp.redcha.cn/static/picture/icplogoi.png" style="height: 16px;">
+    <a href="https://icp.redcha.cn/beian/ICP-2025080015.html" target="_blank" >
+      <span class="stats-text">茶ICP备2025080015号</span>
+    </a>
+  </div>
+
+  <!-- 样式美化 -->
+  <style>
+    .footer-stats {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 20px;
+      padding: 1px 0;
+      font-size: 13px;
+      color: #666; /* 基础文本颜色 */
+      margin-top: 1px;
+    }
+
+    .stats-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stats-icon {
+      font-size: 16px;
+      opacity: 0.8;
+    }
+
+    .stats-link {
+      color: #666;
+      text-decoration: none;
+      transition: color 0.3s;
+    }
+
+    .stats-link:hover {
+      color: #2c3e50; /* hover时加深颜色 */
+      text-decoration: underline;
+    }
+
+    .stats-value {
+      color: #3498db; /* 数值突出显示 */
+      font-weight: 500;
+    }
+
+    /* 适配深色模式（如果需要） */
+    @media (prefers-color-scheme: dark) {
+      .footer-stats {
+        color: #ccc;
+        border-top-color: #333;
+      }
+      .stats-link {
+        color: #ccc;
+      }
+      .stats-link:hover {
+        color: #fff;
+      }
+      .stats-value {
+        color: #4fa3e0;
+      }
+    }
+  </style>
+</div>
+
+
+
+<!-- 以下为功能区 -->
+
+      <script async src="//finicounter.eu.org/finicounter.js"></script>
+      
+      <script>
+        var now = new Date();
+        function createtime() {
+          var grt = new Date("2017-10-19T10:00:00"); // 此处修改你的建站时间或者网站上线时间
+          now.setTime(now.getTime() + 250);
+          days = (now - grt) / 1000 / 60 / 60 / 24;
+          dnum = Math.floor(days);
+          hours = (now - grt) / 1000 / 60 / 60 - (24 * dnum);
+          hnum = Math.floor(hours);
+          if (String(hnum).length == 1) {
+            hnum = "0" + hnum;
+          }
+          minutes = (now - grt) / 1000 / 60 - (24 * 60 * dnum) - (60 * hnum);
+          mnum = Math.floor(minutes);
+          if (String(mnum).length == 1) {
+            mnum = "0" + mnum;
+          }
+          seconds = (now - grt) / 1000 - (24 * 60 * 60 * dnum) - (60 * 60 * hnum) - (60 * mnum);
+          snum = Math.round(seconds);
+          if (String(snum).length == 1) {
+            snum = "0" + snum;
+          }
+          document.getElementById("timeDate").innerHTML = "本站已安全运行 " + dnum + " 天 ";
+          document.getElementById("times").innerHTML = hnum + " 小时 " + mnum + " 分 " + snum + " 秒.";
+        }
+        setInterval("createtime()", 250);
+      </script>
+    </div>
+  
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+
+  
+  <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.1/lib/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@fancyapps/ui@5.0.31/dist/fancybox/fancybox.umd.js" integrity="sha256-a+H7FYzJv6oU2hfsfDGM2Ohw/cR9v+hPfxHCLdmCrE8=" crossorigin="anonymous"></script>
+<script src="/js/comments.js"></script><script src="/js/utils.js"></script><script src="/js/sidebar.js"></script><script src="/js/next-boot.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/hexo-generator-searchdb@1.4.1/dist/search.js" integrity="sha256-1kfA5uHPf65M5cphT2dvymhkuyHPQp5A53EGZOnOLmc=" crossorigin="anonymous"></script>
+<script src="/js/third-party/search/local-search.js"></script>
+
+
+
+
+  <script src="/js/third-party/fancybox.js"></script>
+
+
+
+  
+
+
+
+
+<script class="next-config" data-name="waline" type="application/json">{"lang":"zh-cn","enable":true,"serverURL":"waline.kulafan.com","cssUrl":"/css/waline.css","commentCount":true,"pageview":false,"locale":{"placeholder":"无需登录·请留下邮箱以接收回复·来说两句吧~"},"avatar":"mm","meta":["nick","mail","link"],"pageSize":10,"infinite":true,"visitor":true,"comment_count":true,"requiredFields":["nick"],"libUrl":"//unpkg.com/@waline/client@v2/dist/waline.js","login":"enable","dark":"auto","el":"#waline","comment":true,"path":"/816a508e/"}</script>
+<link rel="stylesheet" href="/css/waline.css">
+<script>
+document.addEventListener('page:loaded', () => {
+  NexT.utils.loadComments(CONFIG.waline.el).then(() =>
+    NexT.utils.getScript(CONFIG.waline.libUrl, { condition: window.Waline })
+  ).then(() => 
+    Waline.init(Object.assign({}, CONFIG.waline,{ el: document.querySelector(CONFIG.waline.el) }))
+  );
+});
+</script>
+
+</body>
+</html>
